@@ -1,26 +1,13 @@
-const SITE_TYPES = new Set([
-  "Сайт для бизнеса",
-  "Лендинг",
-  "Сайт-визитка",
-  "Портфолио",
-  "Другое",
-]);
-const PLANS = new Set(["", "START", "PRO", "PREMIUM"]);
+import { validateLead, persistLead } from "./leads.js";
 const MAX_BODY_BYTES = 16_384;
 const MIN_FORM_AGE_MS = 2_500;
 const MAX_FORM_AGE_MS = 24 * 60 * 60 * 1000;
 const RATE_LIMIT = new Map();
-
-function telegramFailureCategory(status, description = "") {
-  const reason = description.toLowerCase();
-  if (status === 401) return "invalid_token";
-  if (status === 429) return "rate_limited";
-  if (status === 403 && (reason.includes("blocked") || reason.includes("initiate"))) return "start_bot_first";
-  if (status === 403) return "forbidden";
-  if (status === 400 && reason.includes("chat not found")) return "chat_not_found";
-  if (status >= 500) return "telegram_unavailable";
-  return "telegram_rejected";
-}
+import { adminRoute, publicRoute } from "./admin/routes.js";
+import { publicAiRoute } from "./ai/routes.js";
+import { telegramWebhook } from "./admin/telegram.js";
+import { readJson } from "./admin/common.js";
+import { cleanupAiData } from "./ai/routes.js";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -31,37 +18,6 @@ function json(data, status = 200) {
       "X-Content-Type-Options": "nosniff",
     },
   });
-}
-
-function textField(value, label, maxLength, required = false) {
-  if (typeof value !== "string") throw new Error(`Поле «${label}» должно быть текстом.`);
-  const text = value.trim();
-  if (required && !text) throw new Error(`Заполните поле «${label}».`);
-  if (text.length > maxLength) throw new Error(`Поле «${label}» слишком длинное.`);
-  return text;
-}
-
-function validate(payload) {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Ожидается JSON-объект.");
-  }
-  const lead = {
-    name: textField(payload.name, "Имя", 80, true),
-    business: textField(payload.business ?? "", "Название бизнеса", 120),
-    siteType: textField(payload.siteType, "Тип сайта", 40, true),
-    budget: textField(payload.budget ?? "", "Бюджет", 80),
-    task: textField(payload.task, "Описание задачи", 2000, true),
-    contact: textField(payload.contact, "Контакт", 160, true),
-    plan: textField(payload.plan ?? "", "Тариф", 20),
-  };
-  if (lead.name.length < 2) throw new Error("Имя должно содержать минимум 2 символа.");
-  if (lead.task.length < 10) throw new Error("Опишите задачу минимум 10 символами.");
-  if (!SITE_TYPES.has(lead.siteType)) throw new Error("Выберите допустимый тип сайта.");
-  if (!PLANS.has(lead.plan)) throw new Error("Выберите допустимый тариф.");
-  if (lead.contact.includes("@") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.contact)) {
-    throw new Error("Проверьте email или укажите другой способ связи.");
-  }
-  return lead;
 }
 
 async function submitLead(request, env, url) {
@@ -81,13 +37,9 @@ async function submitLead(request, env, url) {
   }
   let payload;
   try {
-    const body = await request.text();
-    if (!body || new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) {
-      return json({ success: false, message: "Пустой или слишком большой запрос." }, 413);
-    }
-    payload = JSON.parse(body);
-  } catch {
-    return json({ success: false, message: "Не удалось прочитать данные формы." }, 400);
+    payload = await readJson(request, MAX_BODY_BYTES);
+  } catch (error) {
+    return json({ success: false, message: "Не удалось прочитать данные формы." }, error.status || 400);
   }
   let lead;
   try {
@@ -98,7 +50,7 @@ async function submitLead(request, env, url) {
     if (!Number.isFinite(formAge) || formAge < MIN_FORM_AGE_MS || formAge > MAX_FORM_AGE_MS) {
       return json({ success: false, message: "Форма отправлена слишком быстро. Обновите страницу и попробуйте снова." }, 400);
     }
-    lead = validate(payload);
+    lead = validateLead(payload);
   } catch (error) {
     return json({ success: false, message: error.message }, 400);
   }
@@ -111,77 +63,59 @@ async function submitLead(request, env, url) {
   }
   if (!attempt || now - attempt.startedAt >= 60_000) RATE_LIMIT.set(clientKey, { startedAt: now, count: 1 });
   else attempt.count += 1;
+  const idempotencyKey = payload.idempotencyKey == null ? "" : String(payload.idempotencyKey);
+  if (idempotencyKey && !/^[a-f0-9-]{36}$/.test(idempotencyKey)) {
+    return json({ success: false, message: "Некорректный ключ отправки формы." }, 400);
+  }
   try {
-    const result = await env.DB.prepare(
-      "INSERT INTO leads (name, business, site_type, budget, task, contact, plan) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).bind(
-      lead.name,
-      lead.business,
-      lead.siteType,
-      lead.budget,
-      lead.task,
-      lead.contact,
-      lead.plan,
-    ).run();
-    if (!result.success) throw new Error("D1 did not confirm the insert");
-    let notificationStatus = "not_configured";
-    let notificationError = null;
-    if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) notificationError = "missing_secrets";
-    if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
-      try {
-        const message = [
-          "Новая заявка VEBORA",
-          `Имя: ${lead.name}`,
-          `Бизнес: ${lead.business || "не указано"}`,
-          `Тип: ${lead.siteType}`,
-          `Бюджет: ${lead.budget || "не указан"}`,
-          `Тариф: ${lead.plan || "не выбран"}`,
-          `Контакт: ${lead.contact}`,
-          `Задача: ${lead.task}`,
-        ].join("\n");
-        const telegramResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: message }),
-          signal: AbortSignal.timeout(5_000),
-        });
-        const telegramResult = await telegramResponse.json().catch(() => null);
-        if (telegramResponse.ok && telegramResult?.ok === true) {
-          notificationStatus = "sent";
-        } else {
-          notificationStatus = "failed";
-          const category = telegramFailureCategory(telegramResponse.status, telegramResult?.description);
-          console.warn("Telegram notification failed", { category, status: telegramResponse.status });
-          notificationError = category;
-        }
-      } catch (error) {
-        notificationStatus = "failed";
-        notificationError = error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "network_error";
-        console.warn("Telegram notification request failed", { category: notificationError });
-      }
-    }
+    const result = await persistLead(env, lead, { idempotencyKey });
     while (RATE_LIMIT.size > 5_000) RATE_LIMIT.delete(RATE_LIMIT.keys().next().value);
-    return json({ success: true, saved: true, id: result.meta?.last_row_id ?? null, notificationStatus, notificationError }, 201);
+    return json(result, result.duplicate ? 200 : 201);
   } catch {
     return json({ success: false, message: "Не удалось сохранить заявку. Попробуйте позже." }, 500);
   }
 }
 
+async function dispatch(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname === "/api/telegram/webhook") return telegramWebhook(request, env, url);
+  if (url.pathname.startsWith("/api/ai/")) return publicAiRoute(request, env, url);
+  const adminResponse = await adminRoute(request, env, url);
+  if (adminResponse) return adminResponse;
+  const publicApiResponse = await publicRoute(request, env, url);
+  if (publicApiResponse) return publicApiResponse;
+  if (url.pathname === "/admin") return Response.redirect(new URL("/admin/", url), 302);
+  if (["/admin/", "/admin/ai-support", "/admin/ai-support/", "/admin/ai-support/models"].includes(url.pathname)) {
+    // Assets canonicalizes index.html to its directory. Fetch the directory
+    // directly so run_worker_first does not turn that redirect into a loop.
+    const shell = await env.ASSETS.fetch(new Request(new URL("/admin/", url), request));
+    const headers = new Headers(shell.headers);
+    headers.set("Cache-Control", "no-store");
+    headers.set("X-Frame-Options", "DENY");
+    headers.set("Referrer-Policy", "no-referrer");
+    return new Response(shell.body, { status: shell.status, headers });
+  }
+  if (url.pathname === "/api/health") {
+    if (request.method !== "GET") return json({ success: false, message: "Используйте GET." }, 405);
+    try {
+      await env.DB.prepare("SELECT 1 FROM leads LIMIT 1").first();
+      return json({ success: true, service: "vebora-leads", database: "connected" });
+    } catch { return json({ success: false, message: "База данных недоступна." }, 503); }
+  }
+  if (url.pathname === "/api/leads") return submitLead(request, env, url);
+  return env.ASSETS.fetch(request);
+}
+
 export default {
+  async scheduled(_controller, env, context) {
+    context.waitUntil(cleanupAiData(env));
+  },
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === "/api/health") {
-      if (request.method !== "GET") {
-        return json({ success: false, message: "Используйте GET." }, 405);
-      }
-      try {
-        await env.DB.prepare("SELECT 1 FROM leads LIMIT 1").first();
-        return json({ success: true, service: "vebora-leads", database: "connected" });
-      } catch {
-        return json({ success: false, message: "База данных недоступна." }, 503);
-      }
+    try { return await dispatch(request, env); }
+    catch (error) {
+      const status = Number(error?.status);
+      if (status >= 400 && status < 500) return json({ success: false, error: "invalid_request", message: error.message }, status);
+      return json({ success: false, error: "service_unavailable", message: "Сервис временно недоступен. Попробуйте позже." }, 503);
     }
-    if (url.pathname === "/api/leads") return submitLead(request, env, url);
-    return env.ASSETS.fetch(request);
   },
 };
