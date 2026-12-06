@@ -3,10 +3,15 @@
   "name": "vebora1",
   "main": "./src/worker.js",
   "compatibility_date": "2026-10-19",
+  "vars": {
+    "ADMIN_LOGIN_MODE": "password-only",
+    "ADMIN_USERNAME": "admin"
+  },
+  "triggers": { "crons": ["17 3 * * *"] },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/admin", "/admin/*"]
   },
   "d1_databases": [
     {

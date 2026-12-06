@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#071310">
+  <title>Управление VEBORA</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/admin/admin.css"><link rel="stylesheet" href="/admin/ai-support.css"><script src="/admin/ai-support.js" defer></script><script src="/admin/admin.js" defer></script>
+</head>
+<body>
+  <main id="loginView" class="login-screen" hidden>
+    <form id="loginForm" class="login-card">
+      <a class="brand" href="/"><span class="brand-mark">V</span><span>VEBORA<span class="dot">.</span></span></a>
+      <p class="eyebrow">ЗАЩИЩЁННАЯ ПАНЕЛЬ</p><h1>Вход администратора</h1>
+      <p class="muted">Введите логин и пароль. Режим входа отображается после проверки доступа.</p>
+      <div id="credentialsFields">
+      <label for="adminUsername">Логин</label><input id="adminUsername" name="username" type="text" value="admin" autocomplete="username" maxlength="80" required>
+      <label for="adminPassword">Пароль</label><input id="adminPassword" name="password" type="password" autocomplete="current-password" minlength="1" maxlength="256" required>
+      <button class="primary" type="submit">Войти <span aria-hidden="true">↗</span></button>
+      </div>
+      <div id="telegramVerification" class="mfa-panel" hidden tabindex="-1"><p class="eyebrow">ПОДТВЕРЖДЕНИЕ В TELEGRAM</p><p>Сверьте число и подтвердите этот вход кнопкой в сообщении бота.</p><output id="matchingCode" class="matching-code" aria-label="Код сопоставления"></output><p id="mfaCountdown" class="muted"></p><button type="button" class="secondary" id="cancelMfa">Отменить вход</button></div>
+      <p id="loginMessage" class="notice" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+  <div id="adminApp" class="app" hidden>
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="/"><span class="brand-mark">V</span><span>VEBORA<span class="dot">.</span><small>STUDIO ADMIN</small></span></a>
+      <nav aria-label="Разделы панели">
+        <p class="nav-caption">WORKSPACE</p>
+        <button data-nav="dashboard" class="nav-item active"><span>▦</span> Обзор</button>
+        <button data-nav="leads" class="nav-item"><span>◉</span> Заявки <b id="newLeadBadge" hidden></b></button>
+        <button data-nav="ai-support" class="nav-item"><span>✧</span> AI Support</button>
+        <p class="nav-caption">УПРАВЛЕНИЕ САЙТОМ</p>
+        <button data-nav="content" class="nav-item"><span>▤</span> Контент</button>
+        <button data-nav="projects" class="nav-item"><span>◇</span> Портфолио</button>
+        <button data-nav="services" class="nav-item"><span>◈</span> Услуги и цены</button>
+        <button data-nav="reviews" class="nav-item"><span>☆</span> Отзывы</button>
+        <p class="nav-caption">ДАННЫЕ</p>
+        <button data-nav="analytics" class="nav-item"><span>⌁</span> Аналитика</button>
+        <button data-nav="settings" class="nav-item"><span>⚙</span> Настройки</button>
+      </nav>
+      <div class="sidebar-bottom"><a href="/" target="_blank" rel="noopener noreferrer">Открыть сайт <span>↗</span></a><button id="logoutButton" class="logout">Выйти <span>⇥</span></button></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><button id="menuToggle" class="icon-button menu-toggle" aria-label="Открыть меню" aria-expanded="false">☰</button><div class="breadcrumbs"><span>VEBORA</span><i>/</i><strong id="currentSection">Обзор</strong></div><div class="top-actions"><label class="global-search"><span>⌕</span><input id="globalSearch" placeholder="Поиск заявки…" aria-label="Поиск заявок"></label><button id="themeToggle" class="icon-button" aria-label="Переключить тему">◐</button><div class="profile"><span class="avatar">V</span><span><b>Администратор</b><small>VEBORA Studio</small></span></div></div></header>
+      <main id="mainContent" class="content" tabindex="-1">
+        <div id="passwordOnlyNotice" class="notice" hidden>Временный режим: вход защищён только паролем. Telegram 2FA пока выключена.</div>
+        <section data-view="ai-support" id="aiSupportView" class="view" hidden></section>
+        <section data-view="dashboard" class="view"><div class="page-heading"><div><p class="eyebrow">WORKSPACE / OVERVIEW</p><h1>Обзор</h1><p class="muted">Сводка по заявкам и доступным данным.</p></div><select id="dashboardRange" aria-label="Период"><option value="today">Сегодня</option><option value="7d" selected>7 дней</option><option value="30d">30 дней</option><option value="90d">90 дней</option></select></div>
+          <div id="dashboardStats" class="stats-grid" aria-live="polite"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+          <div class="dashboard-grid"><article class="panel chart-panel"><div class="panel-head"><div><h2>Посещения и заявки</h2><p class="muted">Количество событий по дням. Без подсчёта уникальных посетителей.</p></div><span id="analyticsState" class="state-chip">Загрузка</span></div><div id="overviewChart" class="chart" aria-label="График событий" role="img"></div></article>
+            <article class="panel"><div class="panel-head"><div><h2>Последние заявки</h2><p class="muted">Новые обращения из формы сайта.</p></div><button class="text-button" data-go="leads">Все заявки →</button></div><div id="recentLeads" class="recent-list"></div></article></div>
+          <article class="panel integration-panel"><div class="panel-head"><div><h2>Состояние интеграций</h2><p class="muted">Состояние определяется настройками текущего Worker.</p></div></div><div id="integrations" class="integration-list"></div></article>
+        </section>
+        <section data-view="leads" class="view" hidden><div class="page-heading"><div><p class="eyebrow">CRM / INBOX</p><h1>Заявки</h1><p class="muted">Поиск, статусы, заметки, архив и CSV-выгрузка.</p></div><a class="secondary" href="/api/admin/leads/export.csv" id="exportLeads">Экспорт CSV ↗</a></div>
+          <article class="panel"><div class="toolbar"><label class="search-input">⌕ <input id="leadSearch" placeholder="Имя, контакт, компания или текст"></label><select id="leadStatus"><option value="all">Все статусы</option><option value="new">Новая</option><option value="in_progress">В обработке</option><option value="discussion">Обсуждение</option><option value="in_work">В работе</option><option value="completed">Завершена</option><option value="rejected">Отклонена</option></select><label class="check-label"><input id="showArchived" type="checkbox"> Архив</label></div><div class="table-wrap"><table><thead><tr><th>Клиент</th><th>Запрос</th><th>Дата</th><th>Статус</th><th>Действия</th></tr></thead><tbody id="leadRows"></tbody></table></div><div id="leadEmpty" class="empty" hidden><span>◉</span><b>Заявок пока нет</b><p>Обращения с сайта появятся здесь.</p></div><div id="leadPagination" class="pagination"></div></article></section>
+        <section data-view="projects" class="view" hidden><div class="page-heading"><div><p class="eyebrow">CMS / PORTFOLIO</p><h1>Портфолио</h1><p class="muted">Публикуются только записи со статусом «Опубликован».</p></div><button class="primary" data-create="projects">Добавить проект +</button></div><article class="panel"><div id="projectsList" class="record-list"></div><div id="projectsEmpty" class="empty" hidden>Проекты не найдены.</div></article></section>
+        <section data-view="services" class="view" hidden><div class="page-heading"><div><p class="eyebrow">CMS / SERVICES</p><h1>Услуги и цены</h1><p class="muted">Исходные цены в сумах сохранены отдельно от USD. USD можно задать после подтверждения владельцем.</p></div><button class="primary" data-create="services">Добавить тариф +</button></div><article class="panel"><div id="servicesList" class="record-list"></div><div id="servicesEmpty" class="empty" hidden>Тарифы не найдены.</div></article></section>
+        <section data-view="content" class="view" hidden><div class="page-heading"><div><p class="eyebrow">CMS / CONTENT</p><h1>Контент сайта</h1><p class="muted">Структурированные текстовые поля. Черновики можно просмотреть и опубликовать с сохранением истории.</p></div><button class="primary" data-create="content">Новое поле +</button></div><div id="contentList" class="content-list"></div><div id="contentEmpty" class="empty" hidden>Контент ещё не настроен.</div></section>
+        <section data-view="reviews" class="view" hidden><div class="page-heading"><div><p class="eyebrow">MODERATION / REVIEWS</p><h1>Отзывы</h1><p class="muted">Публикуйте только отзывы реальных клиентов с проверенным источником.</p></div><button class="primary" data-create="reviews">Добавить отзыв +</button></div><article class="panel"><div id="reviewsList" class="record-list"></div><div id="reviewsEmpty" class="empty" hidden>Отзывов нет. Пустое состояние намеренное: отзывы не выдумываются.</div></article></section>
+        <section data-view="analytics" class="view" hidden><div class="page-heading"><div><p class="eyebrow">PRIVACY / ANALYTICS</p><h1>Аналитика</h1><p class="muted">Анонимные события сайта с хранением не более 90 дней.</p></div><select id="analyticsRange" aria-label="Период аналитики"><option value="today">Сегодня</option><option value="7d" selected>7 дней</option><option value="30d">30 дней</option><option value="90d">90 дней</option></select></div><div id="analyticsStats" class="stats-grid"></div><article class="panel chart-panel"><div class="panel-head"><div><h2>Динамика событий</h2><p class="muted">Просмотры страницы, отправленные CTA, формы и заявки.</p></div></div><div id="analyticsChart" class="chart large-chart"></div></article><p class="muted footnote">Уникальные посетители не рассчитываются. Сырые события автоматически удаляются старше 90 дней. Источники перехода не собираются.</p></section>
+        <section data-view="settings" class="view" hidden><div class="page-heading"><div><p class="eyebrow">CONFIGURATION / SITE</p><h1>Настройки</h1><p class="muted">Только разрешённые публичные SEO/локаль-поля. Секреты не показываются и не хранятся здесь.</p></div></div><article class="panel settings-panel"><form id="settingsForm"><label>SEO title<input name="seo.title" maxlength="180"></label><label>Meta description<textarea name="seo.description" maxlength="320" rows="3"></textarea></label><label>Локаль<select name="site.locale"><option value="ru">Русский</option><option value="uz">O‘zbekcha</option><option value="en">English</option></select></label><button class="primary" type="submit">Сохранить настройки</button><p class="muted">SEO-хранилище готово; применение значений на странице добавляется только через безопасный renderer.</p></form></article></section>
+        <dialog id="recordDialog" class="record-dialog"><form id="recordForm" method="dialog"><div class="dialog-heading"><div><p class="eyebrow" id="dialogEyebrow">RECORD</p><h2 id="dialogTitle">Запись</h2></div><button class="icon-button" value="cancel" aria-label="Закрыть">×</button></div><div id="dialogFields" class="dialog-fields"></div><div class="dialog-actions"><button type="button" class="secondary" id="dialogCancel">Отмена</button><button type="submit" class="primary" id="dialogSave">Сохранить</button></div></form></dialog>
+        <dialog id="leadDialog" class="record-dialog"><form id="leadNoteForm" method="dialog"><div class="dialog-heading"><div><p class="eyebrow">CRM / INTERNAL</p><h2>Заявка</h2></div><button class="icon-button" value="cancel" aria-label="Закрыть">×</button></div><div id="leadDetail"></div><label>Внутренняя заметка<textarea name="note" maxlength="4000" rows="4"></textarea></label><div class="dialog-actions"><button type="button" class="secondary" id="leadCancel">Закрыть</button><button type="submit" class="primary">Добавить заметку</button></div></form></dialog>
+      </main>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+</body>
+</html>
